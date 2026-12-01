@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" style="background:#101418">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Tracking Rollout State for Automatic Rollback in Ray Serve</title>
+        <link rel="stylesheet" href="site.css?v=52">
+    </head>
+<body style="background:#101418;color:#d5dbe3">
+    <header class="bar">
+        <a href="index.html" class="brand">Vaishnavi Panchavati</a>
+        <nav class="nav">
+            <a href="index.html">Home</a>
+            <a href="index.html#experience">Work</a>
+            <a href="index.html#projects">Projects</a>
+            <a href="index.html#open-source">Open Source</a>
+            <a href="index.html#blogs">Blog</a>
+            <a href="index.html#education">Education</a>
+        </nav>
+    </header>
+    <main>
+    <article class="article">
+        <a class="back" href="index.html#blogs">← Blogs</a>
+        <p class="kicker">November 2026 · Ray Serve · Deployment Reliability · Control Plane</p>
+        <h1>Tracking Rollout State for Automatic Rollback in Ray Serve</h1>
+        <p class="links">
+            <span>Contributions:</span>
+            <a href="https://github.com/ray-project/ray/pull/63382" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>PR #63382</a>
+        </p>
+
+        <p>Ray Serve's controller manages application deployments by continuously reconciling the desired configuration with the state of running deployments. When an update fails, Ray Serve can report the failure, but automatically restoring a previous configuration requires additional lifecycle tracking.</p>
+        <p>As part of the <a href="https://github.com/ray-project/ray/issues/63016" target="_blank" rel="noopener">auto-rollback proposal</a>, this contribution introduces a <code>RolloutSupervisor</code> to manage rollout state independently of the controller's existing deployment reconciliation logic.</p>
+
+        <h4>The Implementation</h4>
+        <p>The supervisor models a rollout as a series of state transitions, tracking the configuration being deployed and its progress through application status updates.</p>
+        <p>It handles three important decisions:</p>
+        <ul>
+            <li><strong>Successful rollout:</strong> A configuration becomes the last-known-good version only after all applications reach <code>RUNNING</code>.</li>
+            <li><strong>Failed rollout:</strong> When an application reaches <code>DEPLOY_FAILED</code>, the supervisor determines whether recovery should be initiated using the previous successful configuration.</li>
+            <li><strong>Failed rollback:</strong> If recovery also fails, the supervisor stops rather than repeatedly triggering rollback attempts.</li>
+        </ul>
+        <p>A new deployment submission supersedes an in-progress rollout, preventing recovery decisions associated with older configurations from interfering with newer requests.</p>
+
+        <h4>Design Considerations</h4>
+        <p>The main design decision is to <strong>separate rollout lifecycle management from deployment reconciliation</strong>. The supervisor tracks transitions and recovery decisions, while the existing controller remains responsible for applying configurations and managing replicas.</p>
+        <p>The state machine also needs to distinguish a normal deployment from a rollback, handle the absence of a previously successful configuration, and avoid recovery loops when the fallback configuration itself fails.</p>
+
+        <h4>Implementation Status</h4>
+        <p>The initial PR introduces the rollout supervisor and its state-management foundation. Integrating it with the controller's deployment flow, checkpoint persistence, and automatic configuration restoration remains follow-up work.</p>
+        <p>The feature is under review and is not yet available upstream.</p>
+
+        <p class="links"><a href="index.html#blogs">← All posts</a></p>
+    </article>
+    </main>
+</body>
+</html>

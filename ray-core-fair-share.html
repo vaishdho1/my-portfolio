@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en" style="background:#101418">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Optimizing Fair Share Scheduling in Ray Core</title>
+        <link rel="stylesheet" href="site.css?v=48">
+    </head>
+<body style="background:#101418;color:#d5dbe3">
+    <header class="bar">
+        <a href="index.html" class="brand">Vaishnavi Panchavati</a>
+        <nav class="nav">
+            <a href="index.html">Home</a>
+            <a href="index.html#experience">Work</a>
+            <a href="index.html#projects">Projects</a>
+            <a href="index.html#open-source">Open Source</a>
+            <a href="index.html#blogs">Blog</a>
+            <a href="index.html#education">Education</a>
+        </nav>
+    </header>
+    <main>
+    <article class="article">
+        <a class="back" href="index.html#blogs">← Blogs</a>
+        <p class="kicker">October 13, 2026 · Ray Core · Task Scheduling · Performance</p>
+        <h1>Optimizing Fair Share Scheduling in Ray Core</h1>
+        <p class="links">
+            <span>Contribution:</span>
+            <a href="https://github.com/ray-project/ray/pull/66943" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>PR #66943</a>
+            <a href="https://github.com/ray-project/ray/issues/66775" target="_blank" rel="noopener">Issue #66775</a>
+        </p>
+
+        <p>Ray uses a distributed scheduler to assign tasks to nodes based on resource availability and scheduling requirements. Each node runs a <strong>raylet</strong>, responsible for managing local resources, workers, and task scheduling.</p>
+        <p>Once the cluster scheduler (<code>ClusterLeaseManager</code>) assigns work to a node, its <code>LocalLeaseManager</code> handles worker lease requests for tasks and actors. Requests waiting for dependencies are kept separately, while ready requests are grouped in <code>leases_to_grant_</code> by <strong>scheduling class</strong>.</p>
+        <p>A scheduling class groups requests with matching scheduling characteristics, including resource requirements, function identity, task depth, and scheduling strategy. Actor creation uses placement resource requirements to determine its scheduling class.</p>
+
+        <h4>How Fair Share Scheduling Works</h4>
+        <p>The <code>LocalLeaseManager</code> processes queued scheduling classes and grants worker leases based on available resources.</p>
+        <p>Under CPU contention, allowing one class to consume all available CPUs can starve others. In a workload with producers and consumers, for example, producers may occupy all workers while intermediate results accumulate in memory and consumers wait.</p>
+        <p>Ray uses <strong>fair share scheduling</strong> to limit this imbalance.</p>
+        <p>When queued CPU demand exceeds the node's total CPU capacity, the scheduler calculates:</p>
+        <p><code>fair_share = total_cpu_granted_leases / num_classes_with_cpu</code></p>
+        <ul>
+            <li><code>total_cpu_granted_leases</code> counts outstanding granted leases from every class that requires CPU, including classes with no pending requests.</li>
+            <li><code>num_classes_with_cpu</code> counts classes that currently have queued requests requiring CPU.</li>
+        </ul>
+        <p>A lease is considered granted once resources are allocated and a worker is being started or is running. It remains tracked until the lease is returned.</p>
+
+        <h5>Example</h5>
+        <p>Consider a node with 4 CPUs and two classes with pending CPU work:</p>
+        <table>
+            <thead>
+                <tr>
+                    <th></th>
+                    <th>Class A</th>
+                    <th>Class B</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Granted leases</td>
+                    <td>3</td>
+                    <td>0</td>
+                </tr>
+                <tr>
+                    <td>Pending requests</td>
+                    <td>Yes</td>
+                    <td>Yes</td>
+                </tr>
+            </tbody>
+        </table>
+        <p>Assuming total queued CPU demand exceeds capacity:</p>
+        <p><code>fair_share = 3 / 2 = 1</code> (integer division)</p>
+        <p>Class A already exceeds its fair share, so the scheduler skips it, leaving the available CPU for Class B.</p>
+        <p>This fairness policy is best effort. It is not strict round robin scheduling. The check occurs once per class, and a class that passes can continue receiving leases within its scheduling limits. Fairness is based on how many leases have been granted, not on how much CPU each class has used.</p>
+
+        <h4>The Problem</h4>
+        <p>The fair share calculation requires three aggregates: total queued CPU demand, the number of queued classes that require CPU, and outstanding granted leases that require CPU.</p>
+        <p>Previously, the local scheduler recomputed these aggregates by scanning the collections of scheduling classes <strong>for every class it processed</strong>. That made the accounting for fair share <strong>O(C²)</strong>, where <code>C</code> is the number of scheduling classes.</p>
+        <p>The overhead became significant for workloads generating many distinct scheduling classes, such as repeatedly constructing new <code>ray.remote(fn)</code> definitions instead of reusing them.</p>
+
+        <h5>Why This Matters</h5>
+        <p>Raylet scheduling executes on its main event loop, which also processes cluster resource updates and operations that manage workers.</p>
+        <p>In <a href="https://github.com/ray-project/ray/issues/66775" target="_blank" rel="noopener">issue #66775</a>, thousands of leases accumulated on one raylet despite available capacity elsewhere in the cluster. Scheduling passes took approximately 1.6 seconds, delaying the event loop and leaving resource information stale.</p>
+        <p>The repeated scans for fair share were identified as one contributor to this scheduling bottleneck.</p>
+
+        <h4>The Optimization</h4>
+        <p>The change eliminates redundant scans <strong>without modifying the scheduling policy</strong>.</p>
+        <p>The three aggregates are computed once before processing the scheduling classes, then updated incrementally:</p>
+        <ul>
+            <li><strong>Granting leases:</strong> Increases the granted count. Queued demand remains unchanged while a granted lease waits for a worker.</li>
+            <li><strong>Removing queued leases:</strong> Decreases queued CPU demand when requests are spilled, moved back to dependency waiting, or cancelled.</li>
+            <li><strong>Removing scheduling classes:</strong> Updates how many classes are included in the fair share count.</li>
+        </ul>
+        <p>Computing those aggregates then takes <strong>O(C) instead of O(C²)</strong>, where <code>C</code> is the number of scheduling classes.</p>
+
+        <h4>Design Considerations</h4>
+        <ul class="considerations">
+            <li>
+                <p><strong>Preserving scheduling decisions:</strong> Incremental totals must remain consistent with what a full rescan would produce as leases are granted or removed. Otherwise, the optimization could change which classes receive resources.</p>
+            </li>
+            <li>
+                <p><strong>Handling actor CPU requirements:</strong> Actor creation can require different CPU amounts for placement and execution. For example, a default actor requires 1 CPU for placement but 0 CPUs during execution. The fair share check and the count of granted leases use placement requirements, while queued CPU demand and the class count use execution requirements. The incremental accounting preserves this distinction.</p>
+            </li>
+            <li>
+                <p><strong>Handling infeasible leases:</strong> When a class becomes infeasible, its queued leases are cancelled, but only leases actually granted are removed from the granted count. Changes between scheduling passes are handled by recomputing the initial aggregates at the start of each pass.</p>
+            </li>
+        </ul>
+
+        <h4>Testing &amp; Verification</h4>
+        <p>Tests cover fair share behavior under CPU contention, large numbers of scheduling classes, and actor creation with different placement and execution CPU requirements. Existing tests also cover cancellation and infeasible scheduling paths.</p>
+        <p>The optimization removes redundant computation of fair share while preserving the existing scheduling decisions.</p>
+
+        <p class="links"><a href="index.html#blogs">← All posts</a></p>
+    </article>
+    </main>
+</body>
+</html>

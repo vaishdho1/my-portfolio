@@ -131,6 +131,65 @@ h1 .repo svg {
   text-align: left;
 }
 
+.article h5 {
+  margin: 1.35rem 0 0.45rem;
+  color: var(--strong);
+  font-family: Georgia, "Iowan Old Style", Palatino, serif;
+  font-size: 1.12rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+.article .considerations li {
+  margin-bottom: 0.9rem;
+}
+
+.article .considerations li p {
+  margin: 0 0 0.5rem;
+}
+
+.article .flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0;
+  margin: 0.8rem 0 1.2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.article .flow li {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+
+.article .flow li + li::before {
+  content: "→";
+  margin: 0 0.55rem;
+  color: var(--muted);
+}
+
+.article .flow span {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--strong);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.article .flow .bad {
+  border-color: #7a3b3b;
+  color: #e8a6a6;
+}
+
+.article .flow .good {
+  border-color: #3d6b52;
+  color: #8cbaa0;
+}
+
 .article p,
 .article li {
   color: var(--text);
@@ -160,6 +219,38 @@ h1 .repo svg {
 .article strong {
   color: var(--strong);
   font-weight: 650;
+}
+
+.article code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  color: var(--strong);
+}
+
+.article table {
+  width: 100%;
+  max-width: 28rem;
+  margin: 0.8rem 0 1.2rem;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.article th,
+.article td {
+  padding: 0.45rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.article th:first-child,
+.article td:first-child {
+  text-align: left;
+  color: var(--muted);
+}
+
+.article th {
+  color: var(--strong);
+  font-weight: 600;
 }
 
 .kicker {
@@ -208,8 +299,17 @@ h1 {
 }
 
 .links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   color: var(--strong);
   text-underline-offset: 0.18em;
+}
+
+.links a svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
 }
 
 .group {
@@ -355,7 +455,8 @@ a.card-link:hover,
   font-size: 1.05rem;
 }
 
-.entry h3 a {
+.entry h3 a,
+.entry .detail a {
   color: var(--strong);
 }
 
@@ -387,7 +488,7 @@ a.card-link:hover,
 .filters {
   display: flex;
   gap: 0.45rem;
-  margin-bottom: 0.6rem;
+  margin-bottom: 1.15rem;
 }
 
 .filters button {
@@ -407,23 +508,66 @@ a.card-link:hover,
   border-color: var(--strong);
 }
 
-.post a {
-  display: block;
+.filter-note {
+  margin: -0.25rem 0 1rem;
+  max-width: 38rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.filter-note[hidden] {
+  display: none;
+}
+
+.post {
   margin: 0 0 0.7rem;
   padding: 0.9rem 1rem;
   background: var(--card);
   border-radius: 10px;
-  text-decoration: none;
 }
 
-.post a:hover {
+.post:hover {
   background: var(--hover);
 }
 
+.post > a {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
 .post h3 {
-  margin: 0.15rem 0;
+  margin: 0.15rem 0 0;
   color: var(--strong);
   font-size: 1.02rem;
+}
+
+.post .refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin: 0.4rem 0 0;
+}
+
+.post .refs a {
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.post .refs .go {
+  display: inline-block;
+  font-size: 0.62em;
+  line-height: 1;
+  margin-left: 0.12em;
+  text-decoration: none;
+  vertical-align: 0.12em;
+}
+
+.post .refs a:hover {
+  color: var(--strong);
 }
 
 .meta,

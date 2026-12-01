@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en" style="background:#101418">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Fixing an Object Recovery Race in Ray Core</title>
+        <link rel="stylesheet" href="site.css?v=47">
+    </head>
+<body style="background:#101418;color:#d5dbe3">
+    <header class="bar">
+        <a href="index.html" class="brand">Vaishnavi Panchavati</a>
+        <nav class="nav">
+            <a href="index.html">Home</a>
+            <a href="index.html#experience">Work</a>
+            <a href="index.html#projects">Projects</a>
+            <a href="index.html#open-source">Open Source</a>
+            <a href="index.html#blogs">Blog</a>
+            <a href="index.html#education">Education</a>
+        </nav>
+    </header>
+    <main>
+    <article class="article">
+        <a class="back" href="index.html#blogs">← Blogs</a>
+        <p class="kicker">August 2026 · Ray Core · Object Recovery · Fault Tolerance</p>
+        <h1>Fixing an Object Recovery Race in Ray Core</h1>
+        <p class="links">
+            <span>Contribution:</span>
+            <a href="https://github.com/ray-project/ray/pull/64974" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>PR #64974</a>
+            <a href="https://github.com/ray-project/ray/issues/64694" target="_blank" rel="noopener">Issue #64694</a>
+        </p>
+
+        <p>Ray stores large task outputs in <strong>Plasma</strong>, its shared-memory object store on each node. When a node fails, Ray attempts to recover lost objects by locating another available copy or reconstructing them by re-executing the producing task, when possible.</p>
+        <p>Each object has an owner worker that tracks its references and locations. That owner coordinates recovery attempts.</p>
+
+        <h4>The Problem</h4>
+        <p>Ray's object recovery is asynchronous. When recovery locates another copy of an object, it requests the remote node to <em>pin</em> that copy, preventing it from being evicted.</p>
+        <p>Once pinning succeeds, a marker is placed in the owner's local in-process memory store to signal availability. This schedules a previously registered completion callback on the worker's I/O event loop, rather than executing it immediately.</p>
+        <p>If a node-failure notification and subsequent recovery check are processed before this callback executes, <strong>the recovered object's location can be invalidated while the previous recovery is still marked pending</strong>.</p>
+
+        <h5>How the race occurs</h5>
+        <ol>
+            <li><strong>Recovery succeeds:</strong> Ray finds another copy on Node C and successfully pins it. The local memory store schedules the completion callback.</li>
+            <li><strong>Another failure is processed:</strong> Before the callback executes, a node-death notification for Node C is processed. The object's pinned location is invalidated, and it is marked for recovery again.</li>
+            <li><strong>The second recovery is suppressed:</strong> The periodic recovery timer attempts another recovery, but the earlier attempt is still tracked as pending. The new attempt is skipped.</li>
+            <li><strong>The old callback executes:</strong> The original completion callback clears the pending marker without verifying that the recovered location remains valid.</li>
+        </ol>
+        <p><strong>The result:</strong> The second recovery request has been consumed, but no new recovery was initiated. The object can remain unavailable despite being recoverable.</p>
+
+        <h4>The Fix</h4>
+        <p>The completion callback was updated to <strong>revalidate the object's current location before considering recovery complete</strong>.</p>
+        <p>If the earlier recovery returned a successful Plasma result, but the object is still tracked and has neither a valid pinned location nor a spilled copy (a copy saved to external storage), it is requeued for recovery.</p>
+        <p>The next periodic recovery iteration can then initiate another location lookup or reconstruction attempt.</p>
+
+        <h4>Design Considerations</h4>
+        <ul class="considerations">
+            <li>
+                <p><strong>Avoiding immediate retries:</strong> Starting recovery again directly from the callback could repeatedly encounter a stale availability marker in the local memory store, creating a loop of immediately scheduled callbacks on the I/O thread. Requeuing recovery allows the periodic recovery path to clear the stale marker before retrying.</p>
+            </li>
+            <li>
+                <p><strong>Avoiding unnecessary recovery:</strong> Requeuing is restricted to successful Plasma recoveries whose locations are no longer valid, preventing repeated attempts for terminal failures such as unreconstructable objects.</p>
+            </li>
+        </ul>
+
+        <h4>Testing &amp; Verification</h4>
+        <p>Regression tests reproduce the race by controlling the ordering of successful pinning, node-failure handling, recovery timer execution, and the delayed completion callback.</p>
+        <p>The tests verify that the second recovery is initially suppressed, but a fresh recovery attempt is initiated after the stale callback requeues the object.</p>
+
+        <p class="links"><a href="index.html#blogs">← All posts</a></p>
+    </article>
+    </main>
+</body>
+</html>

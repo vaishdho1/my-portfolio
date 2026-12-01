@@ -113,6 +113,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
               // 2. Get the filter value from the clicked button
               const filterValue = this.getAttribute('data-filter');
+              document.querySelectorAll('.filter-note').forEach(note => {
+                  note.hidden = note.getAttribute('data-filter-note') !== filterValue;
+              });
 
               // 3. Loop through all blog posts and show/hide them
               blogPosts.forEach(post => {
@@ -125,6 +128,7 @@ document.addEventListener('DOMContentLoaded', function() {
                       post.style.display = 'none'; // Hide the post
                   }
               });
+
           });
       });
   }

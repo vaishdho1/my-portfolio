@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en" style="background:#101418">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Reliable Shutdown in Ray Serve</title>
+        <link rel="stylesheet" href="site.css?v=47">
+    </head>
+<body style="background:#101418;color:#d5dbe3">
+    <header class="bar">
+        <a href="index.html" class="brand">Vaishnavi Panchavati</a>
+        <nav class="nav">
+            <a href="index.html">Home</a>
+            <a href="index.html#experience">Work</a>
+            <a href="index.html#projects">Projects</a>
+            <a href="index.html#open-source">Open Source</a>
+            <a href="index.html#blogs">Blog</a>
+            <a href="index.html#education">Education</a>
+        </nav>
+    </header>
+    <main>
+    <article class="article">
+        <a class="back" href="index.html#blogs">← Blogs</a>
+        <p class="kicker">May 15, 2026 · Ray Serve · Control Plane · Fault Tolerance</p>
+        <h1>Reliable Shutdown in Ray Serve</h1>
+        <p class="links">
+            <span>Contributions:</span>
+            <a href="https://github.com/ray-project/ray/pull/62761" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>PR #62761</a>
+            <a href="https://github.com/ray-project/ray/issues/62730" target="_blank" rel="noopener">Issue #62730</a>
+            <a href="https://github.com/ray-project/ray/pull/62823" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>PR #62823</a>
+            <a href="https://github.com/ray-project/ray/issues/62729" target="_blank" rel="noopener">Issue #62729</a>
+        </p>
+
+        <p>A reliable shutdown in a distributed system requires more than terminating processes. It must prevent new resources from being created while ensuring that ongoing cleanup can recover from failures.</p>
+
+        <h4>The Problem</h4>
+        <p>Two issues in Ray Serve's shutdown lifecycle could result in orphaned replica actors.</p>
+        <ol>
+            <li><strong>New replicas could be created during shutdown.</strong> Even after shutdown was initiated, deployment updates and autoscaling operations could modify replica targets, potentially scheduling new actors while existing resources were being removed.</li>
+            <li><strong>Controller crashes could leave orphaned replicas.</strong> Ray Serve persists application and deployment state through GCS-backed KV checkpoints. Previously, these checkpoints were deleted immediately when shutdown began, before replica teardown completed.</li>
+        </ol>
+        <p>The second issue created a failure window:</p>
+        <ol class="flow" aria-label="Failure window">
+            <li><span>Shutdown initiated</span></li>
+            <li><span>Checkpoints deleted</span></li>
+            <li><span class="bad">Controller crashes</span></li>
+            <li><span class="bad">Replicas remain alive</span></li>
+        </ol>
+        <p>On restart, the controller no longer had the checkpointed state needed to recover the deployments and finish cleaning up surviving replicas.</p>
+
+        <h4>The Approach</h4>
+        <p>The shutdown lifecycle was updated to address both failure scenarios.</p>
+        <p>To prevent new work during teardown, shutdown guards were introduced at the <code>ServeController</code> and <code>DeploymentStateManager</code> layers. Once <code>_shutting_down</code> is set, the guarded deployment, configuration, and scaling operations are rejected, preventing them from introducing new work during teardown.</p>
+        <p>The second change makes shutdown recoverable by retaining its state until cleanup completes:</p>
+        <ul>
+            <li>A <code>SHUTDOWN_IN_PROGRESS_KEY</code> records shutdown intent in the GCS KV store.</li>
+            <li>The controller checks this marker during initialization and resumes shutdown rather than reapplying the previous application configuration.</li>
+            <li>Application and deployment checkpoints are retained during teardown and removed only after shutdown completion conditions are satisfied.</li>
+        </ul>
+        <p>The final shutdown ordering:</p>
+        <ol class="flow" aria-label="Final shutdown ordering">
+            <li><span>Persist shutdown intent</span></li>
+            <li><span>Initiate cleanup</span></li>
+            <li><span>Complete teardown</span></li>
+            <li><span class="good">Delete recovery state</span></li>
+        </ol>
+
+        <h4>Design Considerations</h4>
+        <p>Ray Serve uses a periodic reconciliation loop to manage its applications, deployments, and replicas. Each iteration updates the state managers, which reconcile the desired state with the running resources.</p>
+        <p>Shutdown also progresses through this loop. Calling <code>graceful_shutdown()</code> marks the controller as shutting down, while subsequent iterations initiate and advance resource teardown.</p>
+        <ul class="considerations">
+            <li>
+                <p><strong>Reducing the failure window:</strong> Persisting shutdown intent only during the next control-loop iteration would leave a window where a controller crash could occur before the marker was recorded. Writing the marker directly in <code>graceful_shutdown()</code> reduces this window.</p>
+            </li>
+            <li>
+                <p><strong>Handling GCS failures:</strong> If the initial KV write fails because GCS is unavailable, the controller retains its in-memory shutdown state and retries persistence during subsequent control-loop iterations.</p>
+                <p>However, if the controller crashes before the marker is successfully persisted, the restarted controller may not know that shutdown was in progress. This combined GCS and controller failure remains an unsupported scenario.</p>
+            </li>
+        </ul>
+
+        <h4>Testing &amp; Verification</h4>
+        <p>Regression tests cover deployment and scaling operations during shutdown, checkpoint retention, and controller crash recovery.</p>
+        <p>The recovery test forcibly terminates the controller during shutdown, allows it to restart, and verifies that no live Serve actors remain. The test was also confirmed to fail without the fix.</p>
+
+        <h4>Takeaways</h4>
+        <p>These changes strengthen Ray Serve's shutdown guarantees by preventing new deployment work during teardown and retaining the state required to complete cleanup after a controller crash.</p>
+        <p>The broader engineering lesson is that distributed shutdown is a recoverable state transition, not simply a cleanup operation. Preventing new work and preserving recovery metadata until resources are fully removed are essential to avoiding resource leaks.</p>
+
+        <p class="links"><a href="index.html#blogs">← All posts</a></p>
+    </article>
+    </main>
+</body>
+</html>

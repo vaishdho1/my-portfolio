@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" style="background:#101418">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Rethinking Actor Lifecycle Management in Ray Core</title>
+        <link rel="stylesheet" href="site.css?v=49">
+    </head>
+<body style="background:#101418;color:#d5dbe3">
+    <header class="bar">
+        <a href="index.html" class="brand">Vaishnavi Panchavati</a>
+        <nav class="nav">
+            <a href="index.html">Home</a>
+            <a href="index.html#experience">Work</a>
+            <a href="index.html#projects">Projects</a>
+            <a href="index.html#open-source">Open Source</a>
+            <a href="index.html#blogs">Blog</a>
+            <a href="index.html#education">Education</a>
+        </nav>
+    </header>
+    <main>
+    <article class="article">
+        <a class="back" href="index.html#blogs">← Blogs</a>
+        <p class="kicker">November 2026 · Design Exploration · Ray Core</p>
+        <h1>Rethinking Actor Lifecycle Management in Ray Core</h1>
+        <p class="links">
+            <span>References:</span>
+            <a href="https://docs.google.com/document/d/1_r_9wrcWrptCpv4XgSS_03OWl_MuPpWLOBQ9TYCVUPA" target="_blank" rel="noopener">Design proposal</a>
+            <a href="https://github.com/ray-project/ray/issues/53727" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>Issue #53727</a>
+        </p>
+
+        <p>Ray actors are stateful workers that can be configured to restart after failures. Today, Ray's Global Control Service (GCS) manages actor creation, failure handling, and restarts.</p>
+        <p>However, the constructor arguments needed to recreate an actor are owned by the worker that originally created it. This separation creates a problem when those arguments are stored in Ray's distributed object store.</p>
+
+        <h4>The Problem</h4>
+        <p>For restartable actors, large constructor arguments can be released after the first successful creation because their lineage references are not retained for the actor's entire lifetime.</p>
+        <p>If the actor later fails, GCS may attempt a restart without the constructor dependencies still being available, resulting in a <code>ReferenceCountingAssertionError</code>.</p>
+        <p>The underlying challenge is that <strong>GCS manages restarts, but the actor's owner manages the object references needed to make those restarts possible</strong>.</p>
+
+        <h4>Proposed Design</h4>
+        <p>The proposal explores moving creation and restart execution for actors that are not detached to their owner workers, while retaining centralized failure detection, restart policy decisions, and publication of actor state in GCS.</p>
+        <p>An <code>ActorLifecycleManager</code> on the owner would:</p>
+        <ul>
+            <li>Retain constructor argument references until an actor is permanently dead.</li>
+            <li>Recover missing constructor dependencies before restarting an actor.</li>
+            <li>Manage worker leases and actor creation attempts.</li>
+            <li>Track creation attempts to reject stale asynchronous responses.</li>
+        </ul>
+        <p>This would place constructor dependency management alongside the component responsible for using those dependencies, without requiring GCS to independently recover them.</p>
+
+        <h4>Design Considerations</h4>
+        <p>The proposed split introduces coordination between the owner and GCS, particularly around restart notifications, concurrent creation attempts, owner failures, and final actor cleanup.</p>
+        <p>The design also preserves the behavior GCS already manages for detached actors.</p>
+        <p>A preliminary local prototype explored leasing and creation on the owner, while broader correctness and integration questions remain open.</p>
+        <p>The proposal is an architectural exploration rather than an accepted Ray implementation.</p>
+
+        <p class="links"><a href="index.html#blogs">← All posts</a></p>
+    </article>
+    </main>
+</body>
+</html>

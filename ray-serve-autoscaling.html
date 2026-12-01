@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en" style="background:#101418">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Extending Custom Autoscaling in Ray Serve</title>
+        <link rel="stylesheet" href="site.css?v=47">
+    </head>
+<body style="background:#101418;color:#d5dbe3">
+    <header class="bar">
+        <a href="index.html" class="brand">Vaishnavi Panchavati</a>
+        <nav class="nav">
+            <a href="index.html">Home</a>
+            <a href="index.html#experience">Work</a>
+            <a href="index.html#projects">Projects</a>
+            <a href="index.html#open-source">Open Source</a>
+            <a href="index.html#blogs">Blog</a>
+            <a href="index.html#education">Education</a>
+        </nav>
+    </header>
+    <main>
+    <article class="article">
+        <a class="back" href="index.html#blogs">← Blogs</a>
+        <p class="kicker">January 30, 2026 · Ray Serve · Autoscaling · Control Plane</p>
+        <h1>Extending Custom Autoscaling in Ray Serve</h1>
+        <p class="links">
+            <span>Contributions:</span>
+            <a href="https://github.com/ray-project/ray/pull/58857" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>PR #58857</a>
+            <a href="https://github.com/ray-project/ray/issues/58622" target="_blank" rel="noopener">Issue #58622</a>
+            <a href="https://github.com/ray-project/ray/pull/59118" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>PR #59118</a>
+            <a href="https://github.com/ray-project/ray/issues/59008" target="_blank" rel="noopener">Issue #59008</a>
+        </p>
+
+        <p>Ray Serve lets users supply their own autoscaling policies, so replica counts can follow metrics and strategies that fit the workload. Extending that support meant making the standard autoscaling controls reusable, and keeping policy state from one iteration of the control loop to the next.</p>
+
+        <h4>The Problem</h4>
+        <p>Two limitations affected custom autoscaling policies:</p>
+        <ol>
+            <li><strong>Custom policies bypassed the standard scaling controls.</strong> Scaling factors, replica bounds, and the delays for scaling up and down lived inside the default policy. Custom policies had to reimplement those controls, even when the same settings were already present in <code>AutoscalingConfig</code>.</li>
+            <li><strong>Policies for a whole application did not keep state across iterations.</strong> A policy for one deployment decides the replica count for that deployment alone. A policy for an application decides for several deployments together. The state it returned was not passed back into each deployment's <code>AutoscalingContext</code> on the next iteration, so a stateful policy could not keep a separate history for each deployment, including the counters used for scaling delays.</li>
+        </ol>
+
+        <h4>The Approach</h4>
+        <p>The autoscaling framework was extended in two complementary ways.</p>
+
+        <h5>Applying Standard Scaling Controls to Custom Policies</h5>
+        <ul>
+            <li>The existing scaling logic was split into reusable functions for scaling factors, replica bounds, and delays.</li>
+            <li>Decorators inside the framework wrap each policy when it is registered. Authors of custom policies do not change their functions. After a policy returns a replica count, the framework applies the configured controls to that count.</li>
+        </ul>
+        <ol class="flow" aria-label="Scaling control path">
+            <li><span>Policy decision</span></li>
+            <li><span>Scaling factors</span></li>
+            <li><span>Replica bounds</span></li>
+            <li><span>Delay enforcement</span></li>
+            <li><span>Final replica target</span></li>
+        </ol>
+        <p>Default policies and custom policies share this path. Each of the two policy interfaces has its own wrapper:</p>
+        <ul>
+            <li><strong>One deployment:</strong> The policy returns a desired replica count for that deployment, and the wrapper applies the deployment's configuration.</li>
+            <li><strong>One application:</strong> The policy returns replica-count decisions for multiple deployments. The wrapper applies the corresponding deployment's configuration to each returned decision.</li>
+        </ul>
+        <p>Both wrappers call the same functions for the scaling controls.</p>
+
+        <h5>Keeping State for Application Policies</h5>
+        <p>State handling for an application policy now keeps a separate record for each deployment. The state returned by the policy is validated and stored in <code>ApplicationAutoscalingState</code>, keyed by deployment ID. On the next iteration of the control loop, that record is passed back through the deployment's <code>AutoscalingContext</code>.</p>
+
+        <h4>Design Considerations</h4>
+        <ul class="considerations">
+            <li>
+                <p><strong>Preserving policy state:</strong> Scaling delays depend on decisions that repeat across iterations of the control loop. The wrappers keep their own decision counters next to any state the policy defines. For an application policy, those counters are stored by deployment ID, not as one history shared by the whole application.</p>
+            </li>
+            <li>
+                <p><strong>Automatic policy wrapping:</strong> Applying decorators during policy registration keeps scaling-control enforcement within the framework rather than making it the responsibility of policy authors. This ensures consistent behavior across default and custom policies without changing their interfaces.</p>
+            </li>
+            <li>
+                <p><strong>Scaling up from zero replicas:</strong> A normal delay before scaling up should not hold back a deployment that has no replicas while requests are waiting. That case still takes the faster path used for a cold start. Ordinary scaling decisions go through the standard controls.</p>
+            </li>
+        </ul>
+
+        <h4>Testing &amp; Verification</h4>
+        <p>Unit tests and tests of the full autoscaling path cover scaling factors, replica bounds, delay enforcement, and custom policies.</p>
+        <p>Further tests check that each deployment keeps its state across iterations of an application policy, and that malformed policy state is rejected.</p>
+
+        <h4>Takeaways</h4>
+        <p>Custom policies can now reuse the standard scaling controls instead of copying them, which makes the autoscaling framework easier to extend.</p>
+        <p>The broader improvement is the <strong>separation of a policy's decision from the scaling behavior the framework applies afterward</strong>. State stays consistent from one iteration of the control loop to the next, including when one policy covers several deployments.</p>
+
+        <p class="links"><a href="index.html#blogs">← All posts</a></p>
+    </article>
+    </main>
+</body>
+</html>

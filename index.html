@@ -4,7 +4,7 @@
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Vaishnavi Panchavati</title>
-        <link rel="stylesheet" href="site.css?v=36">
+        <link rel="stylesheet" href="site.css?v=52">
     </head>
     <body style="background:#101418;color:#d5dbe3">
         <header class="bar">
@@ -164,25 +164,83 @@
 
             <section id="blogs" class="sheet" style="display: none;">
                 <a href="#home" class="back section-link">← Home</a>
-                <h2>Blog</h2>
+                <h2>Blogs</h2>
                 <div class="filters blog-filters">
                     <button class="active" data-filter="all">All</button>
+                    <button data-filter="opensource">Open Source</button>
                     <button data-filter="llm">LLM</button>
                     <button data-filter="system">System Design</button>
                 </div>
-                <article class="post blog-post-link" data-tags="llm system">
-                    <a href="llm-serving-system.html?v=15">
-                        <p class="meta">LLM · System Design · July 2, 2025</p>
-                        <h3>LLM Serving System: V1</h3>
-                        <p class="summary">A deep dive into building a distributed LLM serving system from scratch.</p>
+                <p class="filter-note" data-filter-note="opensource" hidden>These are my contributions to the Ray project. The posts below cover some of the issues and features I developed.</p>
+                <article class="post blog-post-link" data-tags="opensource">
+                    <a href="ray-serve-rollout-state.html">
+                        <p class="meta">Ray Serve · November 2026</p>
+                        <h3>Tracking Rollout State for Automatic Rollback in Ray Serve</h3>
                     </a>
+                    <p class="refs">
+                        <a href="https://github.com/ray-project/ray/pull/63382" target="_blank" rel="noopener">PR #63382 <span class="go">↗</span></a>
+                        <a href="https://github.com/ray-project/ray/issues/63016" target="_blank" rel="noopener">RFC #63016 <span class="go">↗</span></a>
+                    </p>
                 </article>
-                <article class="post blog-post-link" data-tags="llm system">
-                    <a href="llm-serving-system2.html?v=15">
-                        <p class="meta">LLM · System Design · September 10, 2025</p>
-                        <h3>LLM Serving System: V2</h3>
-                        <p class="summary">A deep analysis of optimizations and improvements to the LLM serving system.</p>
+                <article class="post blog-post-link" data-tags="design opensource">
+                    <a href="ray-core-actor-lifecycle.html">
+                        <p class="meta">Design Exploration · Ray Core · November 2026</p>
+                        <h3>Rethinking Actor Lifecycle Management in Ray Core</h3>
                     </a>
+                    <p class="refs">
+                        <a href="https://docs.google.com/document/d/1_r_9wrcWrptCpv4XgSS_03OWl_MuPpWLOBQ9TYCVUPA" target="_blank" rel="noopener">Design proposal <span class="go">↗</span></a>
+                        <a href="https://github.com/ray-project/ray/issues/53727" target="_blank" rel="noopener">Issue #53727 <span class="go">↗</span></a>
+                    </p>
+                </article>
+                <article class="post blog-post-link" data-tags="opensource">
+                    <a href="ray-core-fair-share.html">
+                        <p class="meta">Ray Core · October 13, 2026</p>
+                        <h3>Optimizing Fair Share Scheduling in Ray Core</h3>
+                    </a>
+                    <p class="refs">
+                        <a href="https://github.com/ray-project/ray/pull/66943" target="_blank" rel="noopener">PR #66943 <span class="go">↗</span></a>
+                        <a href="https://github.com/ray-project/ray/issues/66775" target="_blank" rel="noopener">Issue #66775 <span class="go">↗</span></a>
+                    </p>
+                </article>
+                <article class="post blog-post-link" data-tags="opensource">
+                    <a href="ray-core-object-recovery.html">
+                        <p class="meta">Ray Core · August 2026</p>
+                        <h3>Fixing an Object Recovery Race in Ray Core</h3>
+                    </a>
+                    <p class="refs">
+                        <a href="https://github.com/ray-project/ray/pull/64974" target="_blank" rel="noopener">PR #64974 <span class="go">↗</span></a>
+                        <a href="https://github.com/ray-project/ray/issues/64694" target="_blank" rel="noopener">Issue #64694 <span class="go">↗</span></a>
+                    </p>
+                </article>
+                <article class="post blog-post-link" data-tags="opensource">
+                    <a href="ray-serve-automatic-rollback.html">
+                        <p class="meta">Ray Serve · June 2026</p>
+                        <h3>Adding Automatic Rollback to Ray Serve Deployments</h3>
+                    </a>
+                    <p class="refs">
+                        <a href="https://github.com/ray-project/ray/pull/63382" target="_blank" rel="noopener">PR #63382 <span class="go">↗</span></a>
+                        <a href="https://github.com/ray-project/ray/issues/63016" target="_blank" rel="noopener">RFC #63016 <span class="go">↗</span></a>
+                    </p>
+                </article>
+                <article class="post blog-post-link" data-tags="opensource">
+                    <a href="ray-serve-shutdown.html">
+                        <p class="meta">Ray Serve · May 15, 2026</p>
+                        <h3>Reliable Shutdown in Ray Serve</h3>
+                    </a>
+                    <p class="refs">
+                        <a href="https://github.com/ray-project/ray/pull/62761" target="_blank" rel="noopener">PR #62761 <span class="go">↗</span></a>
+                        <a href="https://github.com/ray-project/ray/pull/62823" target="_blank" rel="noopener">PR #62823 <span class="go">↗</span></a>
+                    </p>
+                </article>
+                <article class="post blog-post-link" data-tags="opensource">
+                    <a href="ray-serve-autoscaling.html">
+                        <p class="meta">Ray Serve · January 30, 2026</p>
+                        <h3>Extending Custom Autoscaling in Ray Serve</h3>
+                    </a>
+                    <p class="refs">
+                        <a href="https://github.com/ray-project/ray/pull/58857" target="_blank" rel="noopener">PR #58857 <span class="go">↗</span></a>
+                        <a href="https://github.com/ray-project/ray/pull/59118" target="_blank" rel="noopener">PR #59118 <span class="go">↗</span></a>
+                    </p>
                 </article>
                 <article class="post blog-post-link" data-tags="raft system">
                     <a href="raft-consensus-protocol.html?v=15">
@@ -190,9 +248,34 @@
                         <h3>Agreeing Under Chaos</h3>
                         <p class="summary">Building a Raft KV store in Go.</p>
                     </a>
+                    <p class="refs">
+                        <a href="https://github.com/vaishdho1/Raft-project" target="_blank" rel="noopener">Code <span class="go">↗</span></a>
+                    </p>
+                </article>
+                <article class="post blog-post-link" data-tags="llm system">
+                    <a href="llm-serving-system2.html?v=15">
+                        <p class="meta">LLM · System Design · September 10, 2025</p>
+                        <h3>LLM Serving System: V2</h3>
+                        <p class="summary">A deep analysis of optimizations and improvements to the LLM serving system.</p>
+                    </a>
+                    <p class="refs">
+                        <a href="https://github.com/vaishdho1/Model-Serving-System/blob/main/docs/design_document.pdf" target="_blank" rel="noopener">Design <span class="go">↗</span></a>
+                        <a href="https://github.com/vaishdho1/Model-Serving-System" target="_blank" rel="noopener">Code <span class="go">↗</span></a>
+                    </p>
+                </article>
+                <article class="post blog-post-link" data-tags="llm system">
+                    <a href="llm-serving-system.html?v=15">
+                        <p class="meta">LLM · System Design · July 2, 2025</p>
+                        <h3>LLM Serving System: V1</h3>
+                        <p class="summary">A deep dive into building a distributed LLM serving system from scratch.</p>
+                    </a>
+                    <p class="refs">
+                        <a href="https://github.com/vaishdho1/Model-Serving-System/blob/main/docs/design_document.pdf" target="_blank" rel="noopener">Design <span class="go">↗</span></a>
+                        <a href="https://github.com/vaishdho1/Model-Serving-System" target="_blank" rel="noopener">Code <span class="go">↗</span></a>
+                    </p>
                 </article>
             </section>
         </main>
-        <script src="script.js?v=13"></script>
+        <script src="script.js?v=18"></script>
     </body>
 </html>
