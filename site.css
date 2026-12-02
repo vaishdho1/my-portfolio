@@ -316,6 +316,34 @@ h1 {
   margin-top: 2.4rem;
 }
 
+.home-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-top: 2.4rem;
+}
+
+.home-row .group {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.home-row .cards {
+  flex-direction: column;
+}
+
+.home-row .card {
+  flex: none;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.home-row .card span {
+  white-space: normal;
+}
+
 .group h2 {
   margin: 0 0 0.75rem;
   font-family: Georgia, "Iowan Old Style", Palatino, serif;
@@ -340,10 +368,19 @@ h1 {
   text-underline-offset: 0.16em;
 }
 
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+
 .card {
   display: block;
-  margin: 0 0 0.7rem;
-  padding: 0.9rem 1rem;
+  flex: 1 1 15.5rem;
+  max-width: 17.5rem;
+  min-width: min(100%, 14rem);
+  margin: 0;
+  padding: 0.75rem 0.85rem;
   background: var(--card);
   border-radius: 10px;
   text-decoration: none;
@@ -351,13 +388,15 @@ h1 {
 
 .card-top {
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: baseline;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
 }
 
 .card h3 {
   margin: 0;
+  flex: 1;
+  min-width: 0;
   color: var(--strong);
   font-size: 1.02rem;
   font-weight: 650;
@@ -601,6 +640,10 @@ a.card-link:hover,
   .notes li {
     flex-direction: column;
     gap: 0.1rem;
+  }
+
+  .home-row {
+    flex-direction: column;
   }
 }
 
