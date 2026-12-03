@@ -97,11 +97,6 @@ main {
   font-size: 2.15rem;
 }
 
-.article h1.compact {
-  font-size: 1.12rem;
-  line-height: 1.35;
-}
-
 .repo {
   display: inline-flex;
   align-items: center;
