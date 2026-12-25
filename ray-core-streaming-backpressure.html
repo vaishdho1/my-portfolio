@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en" style="background:#101418">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Optimizing Streaming Backpressure in Ray Core</title>
+        <link rel="stylesheet" href="site.css?v=62">
+    </head>
+<body style="background:#101418;color:#d5dbe3">
+    <header class="bar">
+        <a href="index.html" class="brand">Vaishnavi Panchavati</a>
+        <nav class="nav">
+            <a href="index.html">Home</a>
+            <a href="index.html#experience">Work</a>
+            <a href="index.html#projects">Projects</a>
+            <a href="index.html#open-source">Open Source</a>
+            <a href="index.html#blogs">Blog</a>
+            <a href="index.html#education">Education</a>
+        </nav>
+    </header>
+    <main>
+    <article class="article">
+        <a class="back" href="index.html#blogs">← Blogs</a>
+        <p class="kicker">December 2026 · Ray Core · Concurrency · Performance</p>
+        <h1>Optimizing Streaming Backpressure in Ray Core</h1>
+        <p class="links">
+            <span>Contributions:</span>
+            <a href="https://github.com/ray-project/ray/pull/68848" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg>PR #68848</a>
+            <a href="https://github.com/ray-project/ray/issues/67867" target="_blank" rel="noopener">Issue #67867</a>
+        </p>
+
+        <h4>Background and Problem</h4>
+        <p>Ray supports streaming generators, so a distributed task can produce results as it goes. To keep a producer from overwhelming the consumer, Ray uses backpressure and limits how many outstanding objects a generator can produce.</p>
+        <p>The owner tells the executor how far the consumer has read, using RPCs. When capacity opens up, a blocked producer can resume.</p>
+        <p>A performance issue reported in Ray Data showed that these RPCs were about 20% of driver CPU time on that workload.</p>
+        <p>A previous optimization (<a href="https://github.com/ray-project/ray/pull/67160" target="_blank" rel="noopener">PR #67160</a>) moved RPC dispatch from the consuming thread to the CoreWorker asynchronous I/O event loop. This took the send off the Ray Data scheduling loop, but every object read still generated its own callback and RPC, so the driver was still spending CPU time on one RPC per read.</p>
+        <p>The goal of this change was to lower that CPU cost by sending fewer RPCs, while making sure that progress updates still reached the executor as promptly as before.</p>
+
+        <h4>Solution: Merging Queued Updates</h4>
+        <p>Each update carries the total number of objects read so far, and the executor only keeps the highest number it has seen. If the counts 5, 6 and 7 are all waiting to be sent, sending just 7 tells the executor everything it needs to know.</p>
+        <p>Since #67160, these updates already wait in a queue on the I/O event loop, which makes it a natural place to merge them. The first read queues a send as before. If more reads happen while that send is still waiting, they only raise the count it will carry, so by the time it runs, one RPC covers all of them.</p>
+        <p>How much this coalescing saves depends on how busy the event loop is. When the event loop is idle, each update goes out right away, just as it did before. When the loop is busy, sends wait longer in the queue and more reads end up sharing one RPC, which is also when saving the extra work matters most.</p>
+
+        <h4>Implementation and Correctness</h4>
+        <p>A map of pending counts is used, keyed by worker and generator, and protected by a mutex. When an object is consumed and an entry is already present, its count is raised to the latest total. Otherwise a new entry is created and a call is scheduled on the <code>io_service</code> loop. When that loop runs the call, it takes the count from the map and removes the entry, so the RPC carries the most recent value and the next read schedules a new send.</p>
+        <p>Unit tests check the coalescing behavior. The existing CoreWorker, streaming generator, and Ray Data backpressure tests were also run.</p>
+
+        <h4>Performance Evaluation</h4>
+        <h5>Streaming generator microbenchmark</h5>
+        <p>The optimization was evaluated using eight concurrent streaming generators producing 20,000 items each on an Apple M2 Pro.</p>
+        <p>The comparison is against the existing asynchronous backpressure implementation. Lower is better for driver CPU time per read. With backpressure disabled, driver CPU time per read was 3.9 µs.</p>
+        <table>
+            <thead>
+                <tr>
+                    <th>Metric</th>
+                    <th>Baseline</th>
+                    <th>Optimized</th>
+                    <th>Reduction</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Driver CPU time/read</td>
+                    <td>36 µs</td>
+                    <td>13.5 µs</td>
+                    <td>62.5%</td>
+                </tr>
+                <tr>
+                    <td>RPCs/read</td>
+                    <td>1.0</td>
+                    <td>0.09</td>
+                    <td>91%</td>
+                </tr>
+                <tr>
+                    <td>Reading thread time/read</td>
+                    <td>6.5 µs</td>
+                    <td>5.2 µs</td>
+                    <td>20%</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h5>Ray Data pipeline validation</h5>
+        <p>Following maintainer feedback, the change was also tested with concurrent generators that share a backpressure budget on the same actor, to check that coalescing did not slow them down.</p>
+        <p>The workload had five processing stages, four actors per stage, four concurrent tasks per actor, and 200,000 blocks.</p>
+        <table>
+            <thead>
+                <tr>
+                    <th>Metric</th>
+                    <th>Baseline</th>
+                    <th>Optimized</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Job execution time</td>
+                    <td>314.6 s</td>
+                    <td>310.1 s</td>
+                </tr>
+                <tr>
+                    <td>p99 yield wait</td>
+                    <td>251.9 ms</td>
+                    <td>248.5 ms</td>
+                </tr>
+                <tr>
+                    <td>p99.9 yield wait</td>
+                    <td>392.8 ms</td>
+                    <td>387.5 ms</td>
+                </tr>
+            </tbody>
+        </table>
+        <p>The results showed no regression in how long producers waited. The microbenchmark saved a substantial amount of CPU, but the improvement for the whole job was modest because the Ray Data scheduling loop was still a significant source of driver CPU overhead.</p>
+        <p>How much coalescing helps depends on the workload, and these experiments ran on a single machine.</p>
+
+        <h4>Conclusion</h4>
+        <p>This work shows that knowing what the distributed communication actually needs, and how the asynchronous execution model already works, can remove redundant runtime work without adding coordination delays or changing the distributed protocol.</p>
+
+        <p class="links"><a href="index.html#blogs">← All posts</a></p>
+    </article>
+    </main>
+</body>
+</html>
